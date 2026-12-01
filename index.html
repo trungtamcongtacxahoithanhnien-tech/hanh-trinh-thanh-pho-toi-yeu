@@ -14,7 +14,7 @@
    LAYOUT: một cột kiểu điện thoại, tối đa 560px; vai trò chuyển ở thanh trên. */
 :root{color-scheme:light dark;--bg:light-dark(#e8efe9,#0b1714);--cover:#0e4d45;--cover2:#0a3a34;--paper:light-dark(#ffffff,#13211e);--ink:light-dark(#14201d,#e9f1ee);--mute:light-dark(#5b6b66,#9fb2ab);--line:light-dark(#d5e0db,#25362f);--red:#c8102e;--gold:#d9a400;--ok:#1f8a4c;--warn:#d97a00}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}.pinhint{margin-top:12px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:10px;font-size:13px}.pinhint b{display:block;margin-bottom:6px}.pinhint .chips{display:flex;flex-wrap:wrap;gap:6px}.pinhint button{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1.5px solid var(--line);background:transparent;color:inherit;cursor:pointer}.pinhint button span{font-weight:700;letter-spacing:.05em}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}#netBadge[data-st=on]{color:#7fe0a8}#netBadge[data-st=off]{color:#ff9a8a}#netBadge[data-st=wait]{opacity:.8}body.fbwait main{opacity:.45;pointer-events:none}.pinhint{margin-top:12px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:10px;font-size:13px}.pinhint b{display:block;margin-bottom:6px}.pinhint .chips{display:flex;flex-wrap:wrap;gap:6px}.pinhint button{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1.5px solid var(--line);background:transparent;color:inherit;cursor:pointer}.pinhint button span{font-weight:700;letter-spacing:.05em}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Be Vietnam Pro',system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit}
 .top{position:sticky;top:0;z-index:20;background:var(--cover);color:#fff}
@@ -147,7 +147,7 @@ tr.me td{background:light-dark(#fff5d6,#2d2810);font-weight:700}
 </head>
 <body>
 <header class="top"><div class="in">
-  <div class="brand"><span class="lg"><span class="logo" role="img" aria-label="Logo Trung tâm Công tác xã hội Thanh niên TP.HCM" style="width:38px;height:38px;"></span><b>Ngày hội Quốc tế những người <span class="nw">tình nguyện 2026 –</span> <span class="nw">Hành trình Thành phố tôi yêu</span></b></span><small>Demo</small></div>
+  <div class="brand"><span class="lg"><span class="logo" role="img" aria-label="Logo Trung tâm Công tác xã hội Thanh niên TP.HCM" style="width:38px;height:38px;"></span><b>Ngày hội Quốc tế những người <span class="nw">tình nguyện 2026 –</span> <span class="nw">Hành trình Thành phố tôi yêu</span></b></span><small id="netBadge">Demo</small></div>
   <nav id="nav">
     <a href="#choi" data-v="choi">Người chơi</a><a href="#tram" data-v="tram">Trạm</a><a href="#qua" data-v="qua">Quầy quà</a><a href="#quay-so" data-v="quay-so">Quay số</a><a href="#dieu-phoi" data-v="dieu-phoi">Xếp hạng</a><a href="#quan-tri" data-v="quan-tri">Quản trị</a>
   </nav>
@@ -330,7 +330,9 @@ $('#clubs').innerHTML = CLUBS.map(c => `<option value="${esc(c)}">`).join('');
 
 /* ---------- dữ liệu ---------- */
 let db;
-const now = () => Date.now();
+Object.defineProperty(window, '__db', {get: () => db});  // để kiểm thử
+let CLOCK_OFF = 0;  // lệch giờ so với máy chủ Firebase
+const now = () => Date.now() + CLOCK_OFF;
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 const sig = s => (hash(s+'|yssc-2026')%1679616).toString(36).padStart(4,'0');
 function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -365,9 +367,67 @@ function seed(){
   for (const p of active){ const tgt = p.tk ? ST[p.tk-1] : ST.find(x=>!p.stamps[x.n]) || ST[0]; if (R() < .75){ const a=R()*6.28, r=R()*(p.tk?9:25); p.loc = {x:tgt.x+Math.cos(a)*r, z:tgt.z+Math.sin(a)*r, t:T-R()*60000}; } delete p.tk; }
   return d;
 }
-function load(){try{db=JSON.parse(localStorage.getItem(KEY))}catch{db=null} if(!db||!db.players) db=seed(), save(); if (window.__cfgReady) applyCfg();}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}}
-addEventListener('storage', e => { if (e.key===KEY){ load(); render(); } });
+/* ---------- đồng bộ dữ liệu chung qua Firebase Realtime Database ----------
+   Mỗi người chơi, mỗi hàng chờ, mỗi PIN… là một nút riêng (lưu dạng chuỗi JSON).
+   Máy nào thay đổi gì thì chỉ gửi đúng phần đó lên, các máy khác nhận về gần như tức thì.
+   db.me (người chơi trên máy này) chỉ lưu trên máy. */
+const FB_CFG = {"projectId": "hanh-trinh-thanh-pho-toi-yeu", "databaseURL": "https://hanh-trinh-thanh-pho-toi-yeu-default-rtdb.asia-southeast1.firebasedatabase.app"};
+const FB_ROOT = 'ttty';
+const FB_MAPS = ['players','queue','pins','crowd'];
+const FB_LOCAL = ['me'];
+let FB = null, fbSynced = {}, fbReady = false, fbSeeding = false;
+const ME_KEY = 'ttty_me_fb';
+function fbFlat(d){ const out = {};
+  for (const k in d){ if (FB_LOCAL.includes(k) || d[k] === undefined) continue;
+    if (FB_MAPS.includes(k) && d[k] && typeof d[k] === 'object'){ for (const x in d[k]) if (d[k][x] !== undefined) out[k+'/'+x] = JSON.stringify(d[k][x]); }
+    else out[k] = JSON.stringify(d[k]); }
+  return out; }
+function fbFlatVal(v){ const out = {}; if (!v) return out;
+  for (const k in v){ if (FB_MAPS.includes(k) && v[k] && typeof v[k] === 'object') for (const x in v[k]) out[k+'/'+x] = v[k][x]; else out[k] = v[k]; }
+  return out; }
+function fbApply(flat){ let changed = false;
+  for (const p in flat){ if (fbSynced[p] === flat[p]) continue; changed = true; let val; try { val = JSON.parse(flat[p]); } catch { continue; }
+    const i = p.indexOf('/'); if (i < 0) db[p] = val; else { const k = p.slice(0,i); (db[k] && typeof db[k]==='object' ? db[k] : (db[k] = {}))[p.slice(i+1)] = val; } }
+  for (const p in fbSynced){ if (p in flat) continue; changed = true; const i = p.indexOf('/'); if (i < 0) delete db[p]; else { const k = p.slice(0,i); if (db[k]) delete db[k][p.slice(i+1)]; } }
+  for (const k of FB_MAPS) db[k] ??= {};
+  fbSynced = flat; return changed; }
+function netBadge(t, cls){ const b = document.getElementById('netBadge'); if (b){ b.textContent = t; b.dataset.st = cls; } }
+let fbRenderT = null;
+function fbRender(){ clearTimeout(fbRenderT);
+  const busy = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== 'button' && a.type !== 'file'; };
+  fbRenderT = setTimeout(function go(){ if (busy()){ fbRenderT = setTimeout(go, 800); return; } try { render(); } catch(e){ console.error(e); } }, 150); }
+async function fbInit(){
+  netBadge('Đang kết nối…', 'wait');
+  const V = '10.12.2';
+  const [A, D] = await Promise.all([import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`), import(`https://www.gstatic.com/firebasejs/${V}/firebase-database.js`)]);
+  const app = A.initializeApp(FB_CFG), rdb = D.getDatabase(app), root = D.ref(rdb, FB_ROOT);
+  FB = {root, update: D.update};
+  D.onValue(D.ref(rdb, '.info/serverTimeOffset'), s => { CLOCK_OFF = s.val() || 0; });
+  D.onValue(D.ref(rdb, '.info/connected'), s => { if (fbReady) netBadge(s.val() ? 'Trực tuyến' : 'Mất kết nối', s.val() ? 'on' : 'off'); });
+  D.onValue(root, snap => {
+    const v = snap.val();
+    if (!v || !v.players){ if (fbSeeding) return; fbSeeding = true; const keep = db.me; db = seed(); db.me = keep; fbSynced = {}; save(); return; }
+    fbSeeding = false;
+    const first = !fbReady, changed = fbApply(fbFlatVal(v));
+    if (db.me && !db.players[db.me]){ db.me = null; try{ localStorage.removeItem(ME_KEY); }catch{} }
+    if (first){ fbReady = true; netBadge('Trực tuyến', 'on'); document.body.classList.remove('fbwait'); }
+    if (first || changed){ if (window.__cfgReady) applyCfg(); fbRender(); }
+  }, err => { netBadge('Lỗi kết nối', 'off'); toast('Không kết nối được dữ liệu chung: ' + err.message); });
+}
+function load(){
+  if (FB_CFG){ if (!db){ let m = null; try{ m = localStorage.getItem(ME_KEY); }catch{} db = {players:{}, queue:{}, pins:{}, crowd:{}, winners:[], scanLog:[], giftLog:[], nextTicket:1, me:m}; document.body.classList.add('fbwait'); fbInit().catch(e => { netBadge('Lỗi kết nối', 'off'); console.error(e); }); }
+    if (window.__cfgReady && fbReady) applyCfg(); return; }
+  try{db=JSON.parse(localStorage.getItem(KEY))}catch{db=null} if(!db||!db.players) db=seed(), save(); if (window.__cfgReady) applyCfg();}
+function save(){
+  if (!FB_CFG){ try{localStorage.setItem(KEY,JSON.stringify(db))}catch{} return; }
+  try{ db.me ? localStorage.setItem(ME_KEY, db.me) : localStorage.removeItem(ME_KEY); }catch{}
+  if (!FB || (!fbReady && !fbSeeding)) return;
+  const cur = fbFlat(db), up = {}; let n = 0;
+  for (const p in cur) if (fbSynced[p] !== cur[p]){ up[p] = cur[p]; n++; }
+  for (const p in fbSynced) if (!(p in cur)){ up[p] = null; n++; }
+  if (!n) return; fbSynced = cur;
+  FB.update(FB.root, up).catch(e => toast('Chưa lưu được lên máy chủ: ' + e.message)); }
+addEventListener('storage', e => { if (!FB_CFG && e.key===KEY){ load(); render(); } });
 load();
 const me = () => db.me && db.players[db.me];
 const nSt = p => Object.keys(p.stamps).length;
@@ -513,6 +573,7 @@ function housekeep(){
   return ch;
 }
 function simTick(){
+  if (FB_CFG){ if (!fbReady) return; if (housekeep()) save(); fillAll(); save(); return; }
   const samples = Object.values(db.players).filter(p=>p.sample && !p.done);
   for (const st of ST){
     if (st.open && waiting(st.n).length < 13 && Math.random() < .35){ const p = samples[Math.floor(Math.random()*samples.length)]; if (p && !p.stamps[st.n] && !myTicket(p)){ const q=Q(st.n); q.tickets.push({no:++q.last, id:p.id, t:now(), status:'wait'}); } }
@@ -1013,7 +1074,7 @@ function renderAdmin(){
       <div class="frm"><div><label for="cT1">Cấp 2: số dấu ấn ẩn (1–${AR.length})</label><input id="cT1" type="number" min="1" max="${AR.length}" value="${c.giftA}"></div></div><button class="btn" style="margin-top:12px">Lưu cài đặt</button></form>
       <h2>Dữ liệu demo</h2><div class="card"><p class="mute">Xóa toàn bộ người chơi, hàng chờ, quà, nhật ký và tạo lại dữ liệu mẫu. Cài đặt và PIN trở về mặc định.</p><button class="btn danger" id="aReset">Làm lại toàn bộ dữ liệu</button></div>`;
     $('#aCfg').onsubmit = e => { e.preventDefault(); adm(() => { const num = (id, lo, hi) => Math.max(lo, Math.min(hi, +$(id).value || lo)); c.giftA = num('#cT1',1,AR.length); c.sessH = num('#cH',1,24); c.maxDev = num('#cD',1,50); c.holdMin = num('#cM',1,30); c.ptsSt = num('#cP',0,1000); applyCfg(); logA('Quản trị đổi cài đặt'); toast('Đã lưu cài đặt'); })(); };
-    $('#aReset').onclick = () => confirmPop('Xóa và tạo lại toàn bộ dữ liệu demo? Máy này sẽ bị đăng xuất.', () => { try{ localStorage.removeItem(KEY); ['tram','qua','admin'].forEach(r=>localStorage.removeItem(sessKey(r))); }catch{} db=null; load(); render(); toast('Đã tạo lại dữ liệu demo'); }, 'Làm lại');
+    $('#aReset').onclick = () => confirmPop('Xóa và tạo lại toàn bộ dữ liệu demo cho TẤT CẢ các máy? Mọi người chơi và con dấu đang có sẽ mất.', () => { try{ localStorage.removeItem(KEY); ['tram','qua','admin'].forEach(r=>localStorage.removeItem(sessKey(r))); }catch{} if (FB_CFG){ db = seed(); db.me = null; save(); render(); } else { db=null; load(); render(); } toast('Đã tạo lại dữ liệu demo'); }, 'Làm lại');
   }
   if (aTab==='nhat-ky'){
     B.innerHTML = `<div class="card log">${(db.log||[]).slice(0,120).map(l=>`<div><span>${esc(l.what)}</span><span class="mute">${new Date(l.t).toLocaleTimeString('vi-VN')}</span></div>`).join('') || '<p class="mute">Chưa có hoạt động.</p>'}</div>`;
