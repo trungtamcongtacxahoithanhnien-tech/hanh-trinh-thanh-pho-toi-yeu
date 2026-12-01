@@ -14,7 +14,7 @@
    LAYOUT: một cột kiểu điện thoại, tối đa 560px; vai trò chuyển ở thanh trên. */
 :root{color-scheme:light dark;--bg:light-dark(#e8efe9,#0b1714);--cover:#0e4d45;--cover2:#0a3a34;--paper:light-dark(#ffffff,#13211e);--ink:light-dark(#14201d,#e9f1ee);--mute:light-dark(#5b6b66,#9fb2ab);--line:light-dark(#d5e0db,#25362f);--red:#c8102e;--gold:#d9a400;--ok:#1f8a4c;--warn:#d97a00}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}#netBadge[data-st=on]{color:#7fe0a8}#netBadge[data-st=off]{color:#ff9a8a}#netBadge[data-st=wait]{opacity:.8}body.fbwait main{opacity:.45;pointer-events:none}.pinhint{margin-top:12px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:10px;font-size:13px}.pinhint b{display:block;margin-bottom:6px}.pinhint .chips{display:flex;flex-wrap:wrap;gap:6px}.pinhint button{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1.5px solid var(--line);background:transparent;color:inherit;cursor:pointer}.pinhint button span{font-weight:700;letter-spacing:.05em}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}.scanbox{position:relative;width:100%;aspect-ratio:1;background:#000;border-radius:14px;overflow:hidden;margin:8px 0}.scanbox video{width:100%;height:100%;object-fit:cover}.scanframe{position:absolute;inset:14%;border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}#netBadge{white-space:nowrap}#netBadge[data-st=on]{color:#7fe0a8}#netBadge[data-st=off]{color:#ff9a8a}#netBadge[data-st=wait]{opacity:.8}body.fbwait main{opacity:.45;pointer-events:none}.pinhint{margin-top:12px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:10px;font-size:13px}.pinhint b{display:block;margin-bottom:6px}.pinhint .chips{display:flex;flex-wrap:wrap;gap:6px}.pinhint button{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1.5px solid var(--line);background:transparent;color:inherit;cursor:pointer}.pinhint button span{font-weight:700;letter-spacing:.05em}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Be Vietnam Pro',system-ui,sans-serif;overflow-x:clip}
 button,input,select{font:inherit}
 .top{position:sticky;top:0;z-index:20;background:var(--cover);color:#fff}
@@ -208,7 +208,7 @@ tr.me td{background:light-dark(#fff5d6,#2d2810);font-weight:700}
     <div class="card sess" id="sSess"></div>
     <div class="card res bad" id="sClosed" hidden><b>Trạm đang tạm đóng.</b><p class="mute" style="margin:4px 0 0">Quản trị đã tạm đóng trạm này: không quét, gọi số hay báo độ đông được. Khi quản trị mở lại, trang tự hoạt động trở lại, không cần nhập lại PIN.</p></div>
     <div class="row" style="margin-top:12px">
-      <label class="btn" style="margin:0">Chụp mã QR<input type="file" accept="image/*" capture="environment" id="sFile" hidden></label>
+      <button class="btn" id="sScan">Quét mã QR</button><input type="file" accept="image/*" capture="environment" id="sFile" hidden>
       <button class="btn alt" id="sMe">Quét người chơi trên máy này</button>
     </div>
     <div class="row" style="margin-top:8px"><input id="sPhone" inputmode="tel" placeholder="Hoặc nhập SĐT người chơi"><button class="btn alt" id="sPhoneGo" style="flex:0 0 auto">Đóng dấu</button></div>
@@ -230,7 +230,7 @@ tr.me td{background:light-dark(#fff5d6,#2d2810);font-weight:700}
     <p class="mute">Quầy trao <b>quà lưu niệm</b> 2 cấp, mỗi người nhận một lần theo cấp lúc nhận: Cấp 1 = đủ 5 trạm; Cấp 2 = đủ 5 trạm + 3 dấu ấn ẩn. Quét mã QR nhận quà trên máy người chơi, hoặc quét mã QR cá nhân / nhập SĐT để tra cứu.</p>
     <div class="card sess" id="gSess" style="margin-bottom:12px"></div>
     <div class="row">
-      <label class="btn" style="margin:0">Chụp mã QR tổng<input type="file" accept="image/*" capture="environment" id="gFile" hidden></label>
+      <button class="btn" id="gScan">Quét mã QR</button><input type="file" accept="image/*" capture="environment" id="gFile" hidden>
       <button class="btn alt" id="gMe">Quét người chơi trên máy này</button>
     </div>
     <div class="row" style="margin-top:8px"><input id="gPhone" inputmode="tel" placeholder="Hoặc nhập SĐT người chơi"><button class="btn alt" id="gPhoneGo" style="flex:0 0 auto">Kiểm tra</button></div>
@@ -856,9 +856,36 @@ function report(lv){ if (!need('tram','#sRes')) return; const n = +$('#sSt').val
 document.querySelectorAll('.lvbtn .btn').forEach(b => b.onclick = () => report(+b.dataset.lv));
 $('#sWaitGo').onclick = () => report(null);
 $('#sSt').onchange = () => { try{localStorage.setItem('ttty_st',$('#sSt').value)}catch{}; render(); };
+function qrFrom(src, w, h){ const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(src,0,0,w,h); const d=x.getImageData(0,0,w,h); try{ const r=jsQR(d.data,w,h,{inversionAttempts:'attemptBoth'}); return r?r.data:null; }catch{ return null; } }
 function decode(file, cb){
-  const img = new Image(); img.onload = () => { const c=document.createElement('canvas'), k=Math.min(1,1000/Math.max(img.width,img.height)); c.width=img.width*k; c.height=img.height*k; const x=c.getContext('2d'); x.drawImage(img,0,0,c.width,c.height); const d=x.getImageData(0,0,c.width,c.height); let r=null; try{ r=jsQR(d.data,c.width,c.height); }catch{} cb(r?r.data:null); URL.revokeObjectURL(img.src); };
+  const img = new Image();
+  img.onload = () => { let out = null; for (const L of [1000, 1600, 700, 450]){ const k=Math.min(1, L/Math.max(img.width,img.height)); out = qrFrom(img, Math.round(img.width*k), Math.round(img.height*k)); if (out || k===1) break; } URL.revokeObjectURL(img.src); cb(out); };
   img.onerror = () => cb(null); img.src = URL.createObjectURL(file);
+}
+/* Quét trực tiếp bằng camera: tự nhận mã ngay khi đưa vào khung, không cần bấm chụp */
+let scanStop = null;
+function liveScan(title, onText, fileSel){
+  const fallback = msg => { if (scanStop) scanStop(); closePop(); if (msg) toast(msg); $(fileSel).click(); };
+  if (!navigator.mediaDevices?.getUserMedia) return fallback('Máy này không mở được camera trong trình duyệt, chuyển sang chụp ảnh.');
+  pop(`<h3>${esc(title)}</h3><div class="scanbox"><video id="scVid" playsinline muted autoplay></video><div class="scanframe"></div></div><p class="mute" id="scMsg">Đang mở camera…</p><div class="row"><button class="btn alt" id="scPhoto">Chụp ảnh thay thế</button><button class="btn alt" id="scClose">Đóng</button></div>`);
+  let stream = null, raf = 0, alive = true, last = 0;
+  const det = ('BarcodeDetector' in window) ? (() => { try { return new BarcodeDetector({formats:['qr_code']}); } catch { return null; } })() : null;
+  scanStop = () => { alive = false; cancelAnimationFrame(raf); stream?.getTracks().forEach(t=>t.stop()); scanStop = null; };
+  $('#scClose').onclick = () => { scanStop?.(); closePop(); };
+  $('#scPhoto').onclick = () => fallback();
+  const v = $('#scVid');
+  const found = t => { scanStop?.(); closePop(); try { navigator.vibrate?.(80); } catch {} onText(t); };
+  const tick = async () => { if (!alive) return; raf = requestAnimationFrame(tick);
+    const t0 = performance.now(); if (t0 - last < 180 || v.readyState < 2 || !v.videoWidth) return; last = t0;
+    if (det){ try { const r = await det.detect(v); if (r[0]?.rawValue) return found(r[0].rawValue); } catch {} }
+    const W = v.videoWidth, H = v.videoHeight, side = Math.min(W, H), k = Math.min(1, 640/side);
+    const c = document.createElement('canvas'); c.width = c.height = Math.round(side*k);
+    const x = c.getContext('2d', {willReadFrequently:true}); x.drawImage(v, (W-side)/2, (H-side)/2, side, side, 0, 0, c.width, c.height);
+    let r = null; try { r = jsQR(x.getImageData(0,0,c.width,c.height).data, c.width, c.height, {inversionAttempts:'dontInvert'}); } catch {}
+    if (r?.data) found(r.data); };
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false})
+    .then(st => { if (!alive){ st.getTracks().forEach(t=>t.stop()); return; } stream = st; v.srcObject = st; v.play().catch(()=>{}); $('#scMsg').textContent = 'Đưa mã QR vào khung, máy tự nhận.'; tick(); })
+    .catch(e => fallback(e.name==='NotAllowedError' ? 'Chưa cho phép camera. Chuyển sang chụp ảnh; để quét trực tiếp, hãy cho phép camera trong cài đặt trình duyệt.' : 'Không mở được camera, chuyển sang chụp ảnh.'));
 }
 function parse(text, kind){ const m = /^TTTY:([PGH]):([A-Z0-9]{4,8}):([a-z0-9]{4})$/.exec(text||''); if(!m||m[1]!==kind) return null; return m[3]===sig(kind==='P'?m[2]:kind+m[2]) ? m[2] : null; }
 function res(el, cls, html){ $(el).innerHTML = `<div class="card res ${cls}">${html}</div>`; }
@@ -879,7 +906,9 @@ function stationScan(id){
   res('#sRes', r.ok?'':(r.warn?'warn':'bad'), `${r.p?`<b>${esc(r.p.name)}</b><div class="mute">${esc(r.p.club)} · ${mask(r.p.phone)}</div>`:''}<p>${esc(r.msg)}</p>`);
   if (navigator.vibrate) try{navigator.vibrate(r.ok?80:[60,60,60])}catch{}
 }
-$('#sFile').onchange = e => { const f=e.target.files[0]; if(!f)return; decode(f, t => { const id=parse(t,'P'); if(!id){ res('#sRes','bad', t?'<b>Mã không hợp lệ.</b> Đây không phải mã QR cá nhân của game.':'<b>Không đọc được mã QR.</b> Chụp gần hơn, đủ sáng.'); } else stationScan(id); }); e.target.value=''; };
+function sGot(t){ const id=parse(t,'P'); if(!id){ res('#sRes','bad', t?'<b>Mã không hợp lệ.</b> Đây không phải mã QR cá nhân của game.':'<b>Không đọc được mã QR.</b> Chụp gần hơn, đủ sáng.'); } else stationScan(id); }
+$('#sFile').onchange = e => { const f=e.target.files[0]; if(!f)return; decode(f, sGot); e.target.value=''; };
+$('#sScan').onclick = () => { if (!need('tram','#sRes')) return; liveScan('Quét mã QR người chơi', sGot, '#sFile'); };
 $('#sMe').onclick = () => { const p=me(); if(!p){ res('#sRes','warn','Máy này chưa có người chơi. Vào tab Người chơi để đăng ký trước.'); return; } stationScan(p.id); };
 $('#sPhoneGo').onclick = () => { const p=Object.values(db.players).find(q=>q.phone===$('#sPhone').value.trim()); if(!p){ res('#sRes','bad','Không có người chơi với số điện thoại này.'); return; } stationScan(p.id); $('#sPhone').value=''; };
 function renderStation(){
@@ -919,7 +948,9 @@ function giftLookup(p){
 function giftScan(id){
   if (!need('qua','#gRes')) return;
   const r=giftFor(id); res('#gRes', r.ok?'':(r.warn?'warn':'bad'), `${r.p?`<b>${esc(r.p.name)}</b><div class="mute">${esc(r.p.club)} · ${mask(r.p.phone)}</div>`:''}<p>${esc(r.msg)}</p>`); }
-$('#gFile').onchange = e => { const f=e.target.files[0]; if(!f)return; decode(f, t => { const g=parse(t,'G'), pl=parse(t,'P'); if (g) giftScan(g); else if (pl && db.players[pl]) giftLookup(db.players[pl]); else res('#gRes','bad', t?'<b>Mã không hợp lệ.</b> Cần mã QR đổi quà của game.':'<b>Không đọc được mã QR.</b>'); }); e.target.value=''; };
+function gGot(t){ const g=parse(t,'G'), pl=parse(t,'P'); if (g) giftScan(g); else if (pl && db.players[pl]) giftLookup(db.players[pl]); else res('#gRes','bad', t?'<b>Mã không hợp lệ.</b> Cần mã QR nhận quà hoặc mã QR cá nhân của game.':'<b>Không đọc được mã QR.</b>'); }
+$('#gFile').onchange = e => { const f=e.target.files[0]; if(!f)return; decode(f, gGot); e.target.value=''; };
+$('#gScan').onclick = () => { if (!need('qua','#gRes')) return; liveScan('Quét mã QR nhận quà', gGot, '#gFile'); };
 $('#gMe').onclick = () => { const p=me(); if(!p){ res('#gRes','warn','Máy này chưa có người chơi.'); return; } giftLookup(p); };
 $('#gPhoneGo').onclick = () => { const p=Object.values(db.players).find(q=>q.phone===$('#gPhone').value.trim()); if(!p){ res('#gRes','bad','Không có người chơi với số điện thoại này.'); return; } giftLookup(p); $('#gPhone').value=''; };
 function renderGift(){
@@ -965,7 +996,7 @@ function renderDash(){
 
 /* ---------- chung ---------- */
 function pop(html){ $('#pop').innerHTML = html; $('#ov').classList.add('on'); }
-window.closePop = () => { $('#ov').classList.remove('on'); clearInterval(qrWatch); };
+window.closePop = () => { scanStop?.(); $('#ov').classList.remove('on'); clearInterval(qrWatch); };
 $('#ov').onclick = e => { if (e.target.id==='ov') closePop(); };
 addEventListener('keydown', e => { if (e.key==='Escape' && !cam) closePop(); });
 $('#cSt').innerHTML = ST.map(s=>`<option value="${s.n}">Trạm ${s.n}: ${esc(s.short)}</option>`).join('');
