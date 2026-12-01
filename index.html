@@ -375,7 +375,7 @@ const FB_CFG = {"projectId": "hanh-trinh-thanh-pho-toi-yeu", "databaseURL": "htt
 const FB_ROOT = 'ttty';
 const FB_MAPS = ['players','queue','pins','crowd'];
 const FB_LOCAL = ['me'];
-let FB = null, fbSynced = {}, fbReady = false, fbSeeding = false;
+let FB_ON = !!FB_CFG, FB = null, fbSynced = {}, fbReady = false, fbSeeding = false;
 const ME_KEY = 'ttty_me_fb';
 function fbFlat(d){ const out = {};
   for (const k in d){ if (FB_LOCAL.includes(k) || d[k] === undefined) continue;
@@ -405,6 +405,7 @@ async function fbInit(){
   D.onValue(D.ref(rdb, '.info/serverTimeOffset'), s => { CLOCK_OFF = s.val() || 0; });
   D.onValue(D.ref(rdb, '.info/connected'), s => { if (fbReady) netBadge(s.val() ? 'Trực tuyến' : 'Mất kết nối', s.val() ? 'on' : 'off'); });
   D.onValue(root, snap => {
+    if (!FB_ON) return;
     const v = snap.val();
     if (!v || !v.players){ if (fbSeeding) return; fbSeeding = true; const keep = db.me; db = seed(); db.me = keep; fbSynced = {}; save(); return; }
     fbSeeding = false;
@@ -412,14 +413,17 @@ async function fbInit(){
     if (db.me && !db.players[db.me]){ db.me = null; try{ localStorage.removeItem(ME_KEY); }catch{} }
     if (first){ fbReady = true; netBadge('Trực tuyến', 'on'); document.body.classList.remove('fbwait'); }
     if (first || changed){ if (window.__cfgReady) applyCfg(); fbRender(); }
-  }, err => { netBadge('Lỗi kết nối', 'off'); toast('Không kết nối được dữ liệu chung: ' + err.message); });
+  }, err => { if (!fbReady) return fbFallback(err.message); netBadge('Lỗi kết nối', 'off'); toast('Không kết nối được dữ liệu chung: ' + err.message); });
 }
+function fbFallback(why){ if (!FB_ON || fbReady) return; FB_ON = false; console.warn('Firebase:', why); const m = db?.me; db = null;
+  try{db=JSON.parse(localStorage.getItem(KEY))}catch{db=null} if(!db||!db.players) db=seed(); if (m && db.players[m]) db.me = m; save();
+  document.body.classList.remove('fbwait'); netBadge('Ngoại tuyến · dữ liệu chỉ trên máy này', 'off'); if (window.__cfgReady) applyCfg(); try{ render(); }catch(e){ console.error(e); } }
 function load(){
-  if (FB_CFG){ if (!db){ let m = null; try{ m = localStorage.getItem(ME_KEY); }catch{} db = {players:{}, queue:{}, pins:{}, crowd:{}, winners:[], scanLog:[], giftLog:[], nextTicket:1, me:m}; document.body.classList.add('fbwait'); fbInit().catch(e => { netBadge('Lỗi kết nối', 'off'); console.error(e); }); }
+  if (FB_ON){ if (!db){ let m = null; try{ m = localStorage.getItem(ME_KEY); }catch{} db = {players:{}, queue:{}, pins:{}, crowd:{}, winners:[], scanLog:[], giftLog:[], nextTicket:1, me:m}; document.body.classList.add('fbwait'); fbInit().catch(e => fbFallback(e.message)); setTimeout(() => fbFallback('quá thời gian chờ'), 9000); }
     if (window.__cfgReady && fbReady) applyCfg(); return; }
   try{db=JSON.parse(localStorage.getItem(KEY))}catch{db=null} if(!db||!db.players) db=seed(), save(); if (window.__cfgReady) applyCfg();}
 function save(){
-  if (!FB_CFG){ try{localStorage.setItem(KEY,JSON.stringify(db))}catch{} return; }
+  if (!FB_ON){ try{localStorage.setItem(KEY,JSON.stringify(db))}catch{} return; }
   try{ db.me ? localStorage.setItem(ME_KEY, db.me) : localStorage.removeItem(ME_KEY); }catch{}
   if (!FB || (!fbReady && !fbSeeding)) return;
   const cur = fbFlat(db), up = {}; let n = 0;
@@ -427,7 +431,7 @@ function save(){
   for (const p in fbSynced) if (!(p in cur)){ up[p] = null; n++; }
   if (!n) return; fbSynced = cur;
   FB.update(FB.root, up).catch(e => toast('Chưa lưu được lên máy chủ: ' + e.message)); }
-addEventListener('storage', e => { if (!FB_CFG && e.key===KEY){ load(); render(); } });
+addEventListener('storage', e => { if (!FB_ON && e.key===KEY){ load(); render(); } });
 load();
 const me = () => db.me && db.players[db.me];
 const nSt = p => Object.keys(p.stamps).length;
@@ -573,7 +577,7 @@ function housekeep(){
   return ch;
 }
 function simTick(){
-  if (FB_CFG){ if (!fbReady) return; if (housekeep()) save(); fillAll(); save(); return; }
+  if (FB_ON){ if (!fbReady) return; if (housekeep()) save(); fillAll(); save(); return; }
   const samples = Object.values(db.players).filter(p=>p.sample && !p.done);
   for (const st of ST){
     if (st.open && waiting(st.n).length < 13 && Math.random() < .35){ const p = samples[Math.floor(Math.random()*samples.length)]; if (p && !p.stamps[st.n] && !myTicket(p)){ const q=Q(st.n); q.tickets.push({no:++q.last, id:p.id, t:now(), status:'wait'}); } }
@@ -1074,7 +1078,7 @@ function renderAdmin(){
       <div class="frm"><div><label for="cT1">Cấp 2: số dấu ấn ẩn (1–${AR.length})</label><input id="cT1" type="number" min="1" max="${AR.length}" value="${c.giftA}"></div></div><button class="btn" style="margin-top:12px">Lưu cài đặt</button></form>
       <h2>Dữ liệu demo</h2><div class="card"><p class="mute">Xóa toàn bộ người chơi, hàng chờ, quà, nhật ký và tạo lại dữ liệu mẫu. Cài đặt và PIN trở về mặc định.</p><button class="btn danger" id="aReset">Làm lại toàn bộ dữ liệu</button></div>`;
     $('#aCfg').onsubmit = e => { e.preventDefault(); adm(() => { const num = (id, lo, hi) => Math.max(lo, Math.min(hi, +$(id).value || lo)); c.giftA = num('#cT1',1,AR.length); c.sessH = num('#cH',1,24); c.maxDev = num('#cD',1,50); c.holdMin = num('#cM',1,30); c.ptsSt = num('#cP',0,1000); applyCfg(); logA('Quản trị đổi cài đặt'); toast('Đã lưu cài đặt'); })(); };
-    $('#aReset').onclick = () => confirmPop('Xóa và tạo lại toàn bộ dữ liệu demo cho TẤT CẢ các máy? Mọi người chơi và con dấu đang có sẽ mất.', () => { try{ localStorage.removeItem(KEY); ['tram','qua','admin'].forEach(r=>localStorage.removeItem(sessKey(r))); }catch{} if (FB_CFG){ db = seed(); db.me = null; save(); render(); } else { db=null; load(); render(); } toast('Đã tạo lại dữ liệu demo'); }, 'Làm lại');
+    $('#aReset').onclick = () => confirmPop('Xóa và tạo lại toàn bộ dữ liệu demo cho TẤT CẢ các máy? Mọi người chơi và con dấu đang có sẽ mất.', () => { try{ localStorage.removeItem(KEY); ['tram','qua','admin'].forEach(r=>localStorage.removeItem(sessKey(r))); }catch{} if (FB_ON){ db = seed(); db.me = null; save(); render(); } else { db=null; load(); render(); } toast('Đã tạo lại dữ liệu demo'); }, 'Làm lại');
   }
   if (aTab==='nhat-ky'){
     B.innerHTML = `<div class="card log">${(db.log||[]).slice(0,120).map(l=>`<div><span>${esc(l.what)}</span><span class="mute">${new Date(l.t).toLocaleTimeString('vi-VN')}</span></div>`).join('') || '<p class="mute">Chưa có hoạt động.</p>'}</div>`;
