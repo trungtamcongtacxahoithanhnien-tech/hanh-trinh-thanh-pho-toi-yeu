@@ -143,6 +143,7 @@ tr.me td{background:light-dark(#fff5d6,#2d2810);font-weight:700}
 .argift{margin-top:12px;border-left:5px solid var(--gold)}.tiers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}.tiers div{border:1.5px solid var(--line);border-radius:10px;padding:8px;text-align:center;font-size:13px}.tiers div b{display:block;font-size:15px}.tiers div span{color:var(--mute)}.tiers div.on{border-color:var(--gold);background:light-dark(#fff6d6,#2d2810)}.tiers div.got{border-color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;z-index:90;opacity:0;transition:.3s;pointer-events:none;max-width:90vw}.toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.scanbox.sd{aspect-ratio:3/4;width:min(100%,calc(62vh*3/4));margin:8px auto}.sdframe{position:absolute;left:5%;right:5%;top:18%;bottom:22%;border:3px dashed #fff;border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.25)}.sdframe span{position:absolute;left:50%;top:-30px;transform:translateX(-50%);white-space:nowrap;color:#fff;font-size:13px;font-weight:700;background:rgba(0,0,0,.45);padding:2px 10px;border-radius:999px}
 .scanbig{min-height:58px;font-size:18px;margin:14px 0 4px}
 .gm{text-align:center}.gmhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px;text-align:left}.gmhead span{font-variant-numeric:tabular-nums;color:var(--red);font-weight:700;white-space:nowrap}
 #gmMsg{min-height:1.5em}
@@ -434,7 +435,7 @@ function matchStandee(cv, refs, src){
 }
 function scanStandee(){
   const p = me(); if (!p) return;
-  pop(`<h3>Quét standee</h3><div class="scanbox"><video id="sdVid" playsinline muted autoplay></video><div class="scanframe" style="inset:6%"></div></div><p class="mute" id="sdMsg">Đang mở camera…</p><div class="row"><button class="btn alt" id="sdPhoto">Chụp ảnh</button><button class="btn alt" id="sdClose">Đóng</button></div><input type="file" accept="image/*" capture="environment" id="sdFile" hidden>`);
+  pop(`<h3>Quét standee</h3><div class="scanbox sd"><video id="sdVid" playsinline muted autoplay></video><div class="sdframe"><span>Tên trạm + ảnh địa danh</span></div></div><p class="mute" id="sdMsg">Đang mở camera…</p><div class="row"><button class="btn alt" id="sdPhoto">Chụp ảnh</button><button class="btn alt" id="sdClose">Đóng</button></div><input type="file" accept="image/*" capture="environment" id="sdFile" hidden>`);
   let stream = null, alive = true, busy = false, timer = 0, tries = 0;
   const stop = () => { alive = false; clearInterval(timer); stream?.getTracks().forEach(t => t.stop()); if (scanStop === stop) scanStop = null; }; scanStop = stop;
   const msg = t => { const m = $('#sdMsg'); if (m) m.textContent = t; };
@@ -449,13 +450,13 @@ function scanStandee(){
   const loop = async () => { if (!alive || busy || v.readyState < 2 || !v.videoWidth) return; busy = true;
     try { const {cv, refs} = await buildRefs(); if (!alive) return; const r = matchStandee(cv, refs, v); tries++;
       if (r) return hit(r.n);
-      if (tries === 12) msg('Chưa nhận ra. Đứng gần hơn, để hình địa danh trên standee chiếm gần hết khung, giữ máy yên.'); }
+      if (tries === 12) msg('Chưa nhận ra. Lại gần hơn để ảnh địa danh lấp đầy khung, tránh bị lóa, giữ máy yên.'); }
     catch(err){ msg(err.message || 'Lỗi nhận ảnh'); } finally { busy = false; } };
   msg('Đang tải bộ nhận ảnh…');
-  buildRefs().then(() => { if (alive) msg(stream ? 'Đưa cả standee vào khung, giữ máy yên.' : 'Đang mở camera…'); }).catch(err => msg(err.message));
+  buildRefs().then(() => { if (alive) msg(stream ? 'Đưa tên trạm và ảnh địa danh trên standee vào khung, giữ máy yên.' : 'Đang mở camera…'); }).catch(err => msg(err.message));
   if (!navigator.mediaDevices?.getUserMedia){ msg('Máy này không mở được camera trong trình duyệt. Bấm “Chụp ảnh”.'); return; }
   navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1280}, height:{ideal:720}}, audio:false})
-    .then(st => { if (!alive){ st.getTracks().forEach(t => t.stop()); return; } stream = st; v.srcObject = st; v.play().catch(()=>{}); if (refsP) msg('Đưa cả standee vào khung, giữ máy yên.'); timer = setInterval(loop, 350); })
+    .then(st => { if (!alive){ st.getTracks().forEach(t => t.stop()); return; } stream = st; v.srcObject = st; v.play().catch(()=>{}); if (refsP) msg('Đưa tên trạm và ảnh địa danh trên standee vào khung, giữ máy yên.'); timer = setInterval(loop, 350); })
     .catch(e => msg(e.name === 'NotAllowedError' ? 'Chưa cho phép camera. Bấm “Chụp ảnh”, hoặc cho phép camera trong cài đặt trình duyệt.' : 'Không mở được camera. Bấm “Chụp ảnh”.'));
 }
 
